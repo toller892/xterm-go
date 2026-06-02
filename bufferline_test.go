@@ -441,3 +441,45 @@ func TestBufferLineWideCharTrimmedLength(t *testing.T) {
 		t.Errorf("(-want +got):\n%s", diff)
 	}
 }
+
+func TestBufferLineCopyCellsFromDoesNotCopyCombinedOutsideRange(t *testing.T) {
+	t.Parallel()
+	src := NewBufferLine(5, nil, false)
+	dst := NewBufferLine(5, nil, false)
+
+	src.SetCell(4, CellDataFromCharData(NewCharData(0, "SRC", 1, 0)))
+	dst.SetCell(3, CellDataFromCharData(NewCharData(0, "OLD", 1, 0)))
+
+	dst.CopyCellsFrom(src, 1, 0, 2, false)
+
+	if got := dst.GetString(3); got != "OLD" {
+		t.Fatalf("CopyCellsFrom changed untouched combined cell 3 to %q, want OLD", got)
+	}
+}
+
+func TestBufferLineLoadCellClearsSparseFields(t *testing.T) {
+	t.Parallel()
+	line := NewBufferLine(2, nil, false)
+
+	attrs := DefaultAttrData()
+	attrs.Extended = NewExtendedAttrs(0, 99)
+	attrs.UpdateExtended()
+
+	combined := CellDataFromCharData(NewCharData(0, "a\u0301", 1, 0))
+	combined.AttributeData = attrs
+	line.SetCell(0, combined)
+
+	plainAttrs := DefaultAttrData()
+	line.SetCellFromCodepoint(1, 'Z', 1, &plainAttrs)
+
+	cell := NewCellData()
+	line.LoadCell(0, cell)
+	line.LoadCell(1, cell)
+
+	if cell.CombinedData != "" {
+		t.Fatalf("LoadCell left stale CombinedData = %q, want empty string", cell.CombinedData)
+	}
+	if cell.Extended != nil {
+		t.Fatalf("LoadCell left stale Extended attrs, want nil")
+	}
+}

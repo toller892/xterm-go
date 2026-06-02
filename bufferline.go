@@ -162,9 +162,13 @@ func (bl *BufferLine) LoadCell(index int, cell *CellData) *CellData {
 	cell.Bg = bl.data[si+cellBg]
 	if cell.Content&ContentIsCombinedMask != 0 {
 		cell.CombinedData = bl.combined[index]
+	} else {
+		cell.CombinedData = ""
 	}
 	if cell.Bg&BgFlagHasExtended != 0 {
 		cell.Extended = bl.extendedAttrs[index]
+	} else {
+		cell.Extended = nil
 	}
 	return cell
 }
@@ -430,29 +434,28 @@ func (bl *BufferLine) GetNoBgTrimmedLength() int {
 // CopyCellsFrom copies length cells from src starting at srcCol to bl starting at destCol.
 func (bl *BufferLine) CopyCellsFrom(src *BufferLine, srcCol, destCol, length int, applyInReverse bool) {
 	srcData := src.data
+	copyCell := func(srcIdx, dstIdx int) {
+		for i := range cellSize {
+			bl.data[dstIdx*cellSize+i] = srcData[srcIdx*cellSize+i]
+		}
+		if srcData[srcIdx*cellSize+cellBg]&BgFlagHasExtended != 0 {
+			bl.extendedAttrs[dstIdx] = src.extendedAttrs[srcIdx]
+		} else {
+			delete(bl.extendedAttrs, dstIdx)
+		}
+		if srcData[srcIdx*cellSize+cellContent]&ContentIsCombinedMask != 0 {
+			bl.combined[dstIdx] = src.combined[srcIdx]
+		} else {
+			delete(bl.combined, dstIdx)
+		}
+	}
 	if applyInReverse {
 		for cell := length - 1; cell >= 0; cell-- {
-			for i := range cellSize {
-				bl.data[(destCol+cell)*cellSize+i] = srcData[(srcCol+cell)*cellSize+i]
-			}
-			if srcData[(srcCol+cell)*cellSize+cellBg]&BgFlagHasExtended != 0 {
-				bl.extendedAttrs[destCol+cell] = src.extendedAttrs[srcCol+cell]
-			}
+			copyCell(srcCol+cell, destCol+cell)
 		}
 	} else {
 		for cell := range length {
-			for i := range cellSize {
-				bl.data[(destCol+cell)*cellSize+i] = srcData[(srcCol+cell)*cellSize+i]
-			}
-			if srcData[(srcCol+cell)*cellSize+cellBg]&BgFlagHasExtended != 0 {
-				bl.extendedAttrs[destCol+cell] = src.extendedAttrs[srcCol+cell]
-			}
-		}
-	}
-	// Copy combined data
-	for k, v := range src.combined {
-		if k >= srcCol {
-			bl.combined[k-srcCol+destCol] = v
+			copyCell(srcCol+cell, destCol+cell)
 		}
 	}
 }
